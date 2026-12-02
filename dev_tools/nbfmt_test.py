@@ -57,7 +57,9 @@ def _run_stubbed(
         "NBFMT_NBFORMAT_SHA256": nb_sha,
         "NBFMT_TF_DOCS_SHA256": tf_sha,
     }
-    return repo_root, subprocess.run(["bash", str(_SCRIPT_PATH)], env=env, capture_output=True, text=True)
+    return repo_root, subprocess.run(
+        ["bash", str(_SCRIPT_PATH)], env=env, capture_output=True, text=True
+    )
 
 
 def test_nbfmt_pins_commit_and_verifies_sha256(tmp_path: pathlib.Path):
