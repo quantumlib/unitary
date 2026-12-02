@@ -19,17 +19,21 @@ import os
 import pathlib
 import stat
 import subprocess
-import pytest
 
 _SCRIPT_PATH = pathlib.Path(__file__).resolve().parent / "nbfmt"
 
 
-def _run_stubbed(tmp_path: pathlib.Path, nb_bytes: bytes, tf_bytes: bytes, nb_sha: str, tf_sha: str):
+def _run_stubbed(
+    tmp_path: pathlib.Path, nb_bytes: bytes, tf_bytes: bytes, nb_sha: str, tf_sha: str
+):
     repo_root = tmp_path / "repo"
     (repo_root / "dev_tools").mkdir(parents=True)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    payloads = {"check/nbformat": nb_bytes, "dev_tools/requirements/deps/tensorflow-docs.txt": tf_bytes}
+    payloads = {
+        "check/nbformat": nb_bytes,
+        "dev_tools/requirements/deps/tensorflow-docs.txt": tf_bytes,
+    }
     wget = bin_dir / "wget"
     wget.write_text(
         "#!/usr/bin/env python3\nimport sys, pathlib\n"
@@ -64,13 +68,23 @@ def test_nbfmt_pins_commit_and_verifies_sha256(tmp_path: pathlib.Path):
     nb = b'#!/usr/bin/env bash\necho "Run check/nbformat --apply to format"\nexit 0\n'
     tf = b"tensorflow-docs==2024.2.5.73858\n"
     root, ok = _run_stubbed(
-        tmp_path / "ok", nb, tf, hashlib.sha256(nb).hexdigest(), hashlib.sha256(tf).hexdigest()
+        tmp_path / "ok",
+        nb,
+        tf,
+        hashlib.sha256(nb).hexdigest(),
+        hashlib.sha256(tf).hexdigest(),
     )
     assert ok.returncode == 0, ok.stderr
     assert "dev_tools/nbfmt --apply" in ok.stdout
     assert (root / "dev_tools" / "nbformat").is_file()
 
-    bad_root, bad = _run_stubbed(tmp_path / "bad", b"#!/usr/bin/env bash\necho pwned\n", b"req\n", "0" * 64, "1" * 64)
+    bad_root, bad = _run_stubbed(
+        tmp_path / "bad",
+        b"#!/usr/bin/env bash\necho pwned\n",
+        b"req\n",
+        "0" * 64,
+        "1" * 64,
+    )
     assert bad.returncode != 0
     assert "SHA-256 mismatch" in bad.stderr
     assert not (bad_root / "dev_tools" / "nbformat").exists()
