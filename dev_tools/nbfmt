@@ -15,37 +15,83 @@
 ################################################################################
 
 # Get the working directory to the repo root.
-cd "$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )" || exit
-cd "$(git rev-parse --show-toplevel)" || exit
+if [[ -n "${NBFMT_REPO_ROOT:-}" ]]; then
+  cd "${NBFMT_REPO_ROOT}" || exit 1
+else
+  cd "$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )" || exit 1
+  cd "$(git rev-parse --show-toplevel)" || exit 1
+fi
 
-# Base URL for downloading tools from Cirq.
-declare -r cirq=https://raw.githubusercontent.com/quantumlib/Cirq/main
+# Pin Cirq to an immutable commit (v1.4.1) and verify SHA-256 checksums before
+# executing or installing downloaded artifacts (quantumlib/unitary#232).
+declare -r cirq_commit="2975d10912acd4183838f5c1ddba8f278faedb2a"
+declare -r cirq="${NBFMT_CIRQ_BASE_URL:-https://raw.githubusercontent.com/quantumlib/Cirq/${cirq_commit}}"
+declare -r nbformat_sha256="${NBFMT_NBFORMAT_SHA256:-bae1d8a865e10c5f3aae5999106e9dc49be7d6e462c725e0977a35c3a9a7fad6}"
+declare -r tf_docs_sha256="${NBFMT_TF_DOCS_SHA256:-6328ecb8b9d18a7bcc9d6bcf953bcb71d6ed7da8894dbe7473f80d71da6362c5}"
 
-# Check if cirq/check/nbformat exists; if not, grab it.
+verify_sha256() {
+  local file_path="$1"
+  local expected_hash="$2"
+  local actual_hash
+  if command -v sha256sum > /dev/null 2>&1; then
+    actual_hash="$(sha256sum "${file_path}" | awk '{print $1}')"
+  elif command -v shasum > /dev/null 2>&1; then
+    actual_hash="$(shasum -a 256 "${file_path}" | awk '{print $1}')"
+  else
+    echo "Error: neither sha256sum nor shasum is available to verify ${file_path}." >&2
+    rm -f "${file_path}"
+    exit 1
+  fi
+  if [[ "${actual_hash}" != "${expected_hash}" ]]; then
+    echo "Error: SHA-256 mismatch for ${file_path} (expected ${expected_hash}, got ${actual_hash})." >&2
+    rm -f "${file_path}"
+    exit 1
+  fi
+}
+
+download_verified() {
+  local url="$1"
+  local dest="$2"
+  local expected_hash="$3"
+  local tmp_file="${dest}.tmp.$$"
+  if ! wget -q "${url}" -O "${tmp_file}"; then
+    echo "Error: failed to download ${url}." >&2
+    rm -f "${tmp_file}"
+    exit 1
+  fi
+  verify_sha256 "${tmp_file}" "${expected_hash}"
+  mv "${tmp_file}" "${dest}"
+}
+
+# Check if dev_tools/nbformat exists; if not, grab and verify it before chmod.
 if [[ ! -f dev_tools/nbformat ]]; then
-  wget $cirq/check/nbformat -P dev_tools/
+  download_verified "${cirq}/check/nbformat" "dev_tools/nbformat" "${nbformat_sha256}"
   chmod u+x dev_tools/nbformat
+else
+  verify_sha256 "dev_tools/nbformat" "${nbformat_sha256}"
 fi
 
 # Check if the tensorflow-docs.txt requirements file exists; if not, grab it.
 if [[ ! -f dev_tools/tensorflow-docs.txt ]]; then
-  wget $cirq/dev_tools/requirements/deps/tensorflow-docs.txt -P dev_tools/
+  download_verified "${cirq}/dev_tools/requirements/deps/tensorflow-docs.txt" "dev_tools/tensorflow-docs.txt" "${tf_docs_sha256}"
+else
+  verify_sha256 "dev_tools/tensorflow-docs.txt" "${tf_docs_sha256}"
 fi
 
 # Check if the tensorflow-docs package has been installed; if not, install it.
 if ! pip show --quiet tensorflow-docs > /dev/null 2>&1; then
-  pip install -r dev_tools/tensorflow-docs.txt
+  pip install -r dev_tools/tensorflow-docs.txt || exit 1
 fi
 
 # Run the formatter.
-result=$(dev_tools/nbformat "$@")
+result="$(dev_tools/nbformat "$@")"
 status=$?
 
 # If there is an error message, make sure it references this script.
-# Note: using vars here avoids a problem with subsituting strings containing /.
+# Note: using vars here avoids a problem with substituting strings containing /.
 check_path="check/"
 devtools_path="dev_tools/"
-result=${result//$check_path/$devtools_path}
-result=${result//"nbformat"/"nbfmt"}
-printf '%s\n' "${result[@]}"
-exit $status
+result="${result//$check_path/$devtools_path}"
+result="${result//"nbformat"/"nbfmt"}"
+printf '%s\n' "${result}"
+exit "${status}"
