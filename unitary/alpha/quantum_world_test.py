@@ -618,6 +618,24 @@ def test_combine_overlapping_worlds(compile_to_qubits):
 
 
 @pytest.mark.parametrize("compile_to_qubits", [False, True])
+def test_combine_worlds_effects_on_merged_objects(compile_to_qubits):
+    l1 = alpha.QuantumObject("l1", Light.RED)
+    l2 = alpha.QuantumObject("l2", Light.RED)
+    world1 = alpha.QuantumWorld(
+        [l1], sampler=cirq.Simulator(), compile_to_qubits=compile_to_qubits
+    )
+    world2 = alpha.QuantumWorld(
+        [l2], sampler=cirq.Simulator(), compile_to_qubits=compile_to_qubits
+    )
+
+    world1.combine_with(world2)
+    alpha.Flip()(l2)
+
+    assert l2.world is world1
+    assert world1.pop([l2]) == [Light.GREEN]
+
+
+@pytest.mark.parametrize("compile_to_qubits", [False, True])
 def test_combine_incompatibly_sparse_worlds(compile_to_qubits):
     l1 = alpha.QuantumObject("l1", Light.GREEN)
     world1 = alpha.QuantumWorld(

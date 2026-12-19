@@ -184,6 +184,8 @@ class QuantumWorld:
             raise ValueError("Cannot combine two worlds with overlapping object keys")
         if self.use_sparse != other_world.use_sparse:
             raise ValueError("Cannot combine sparse simulator world with non-sparse")
+        for obj in other_world.object_name_dict.values():
+            obj.world = self
         self.object_name_dict.update(other_world.object_name_dict)
         self.ancilla_names.update(other_world.ancilla_names)
         self.compiled_qubits.update(other_world.compiled_qubits)
